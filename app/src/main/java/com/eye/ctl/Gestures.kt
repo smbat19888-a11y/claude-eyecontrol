@@ -24,6 +24,7 @@ class Gestures {
     private var sx0 = 0f; private var sy0 = 0f
     private val hist = ArrayList<FloatArray>() // t, x, y пальца за последние ~350 мс, для инерции
     private var fingerX = 0f; private var fingerY = 0f; private var restartAt = 0L
+    private var baseX = 0f; private var baseY = 0f
 
     /** самая быстрая скорость пальца за последние 350 мс (px/мс) */
     private fun fling(ui: CursorService, now: Long, gain: Float) {
@@ -160,7 +161,12 @@ class Gestures {
                         holder = id; offAt = 0L
                         sfx = OneEuro(3f, 0.02f); sfy = OneEuro(3f, 0.02f)
                         sx0 = sfx.filter(headX * ui.width, now); sy0 = sfy.filter(headY * ui.height, now)
-                        hist.clear(); fingerX = ui.width / 2; fingerY = ui.height / 2
+                        hist.clear()
+                        // палец опускается там, где стоит курсор (или в центре, если так выбрано в настройках)
+                        val fromCursor = c.getInt("swipeFrom", 0) == 0 && ox >= 0f
+                        baseX = if (fromCursor) ox.coerceIn(1f, ui.width - 1) else ui.width / 2
+                        baseY = if (fromCursor) oy.coerceIn(1f, ui.height - 1) else ui.height / 2
+                        fingerX = baseX; fingerY = baseY
                         ui.hold(PointF(fingerX, fingerY), 40)
                     }
                     else run(ui, act)
@@ -189,8 +195,8 @@ class Gestures {
         if (holder != "" && action(holder) == 14 && ui.holding) {
             // палец = центр экрана + смещение головы от начала жеста, обновляется каждый кадр
             val g = c.getInt("swipeGain", 15) / 10f
-            val X = (ui.width / 2 + (sfx.filter(headX * ui.width, now) - sx0) * g).coerceIn(1f, ui.width - 1)
-            val Y = (ui.height / 2 + (sfy.filter(headY * ui.height, now) - sy0) * g).coerceIn(1f, ui.height - 1)
+            val X = (baseX + (sfx.filter(headX * ui.width, now) - sx0) * g).coerceIn(1f, ui.width - 1)
+            val Y = (baseY + (sfy.filter(headY * ui.height, now) - sy0) * g).coerceIn(1f, ui.height - 1)
             ui.move(X, Y); ox = X; oy = Y; dwellAt = now; dwelt = true
             fingerX = X; fingerY = Y
             hist.add(floatArrayOf(now.toFloat(), X, Y)); while (hist.size > 14 || (hist.size > 1 && now - hist[0][0] > 350)) hist.removeAt(0)

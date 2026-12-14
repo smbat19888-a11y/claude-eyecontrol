@@ -140,6 +140,7 @@ class MainActivity : Activity() {
                 .setPositiveButton("Начать") { _, _ -> if (start()) Gestures.calibrate = true }
                 .setNegativeButton("Отмена", null).show()
         }
+        choice("swipeFrom", "Свайп головой начинается", arrayOf("От курсора", "От центра экрана"), 0)
         choice("far", "Режим издалека", arrayOf("Авто", "Выключен", "Всегда"), 1)
         choice("gpu", "Процессор нейросети", arrayOf("CPU (стабильнее)", "GPU"), 0)
         choice("style", "Вид курсора", arrayOf("● Круг", "◯ Кольцо", "⌖ Прицел", "➤ Стрелка", "✚ Крест", "◆ Ромб",
