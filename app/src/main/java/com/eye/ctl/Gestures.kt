@@ -22,6 +22,21 @@ class Gestures {
     private var dwellX = 0f; private var dwellY = 0f; private var dwellAt = 0L; private var dwelt = false
     private var holder = ""
     private var sx0 = 0f; private var sy0 = 0f
+    private val hist = ArrayList<FloatArray>() // t, x, y пальца за последние ~350 мс, для инерции
+    private var fingerX = 0f; private var fingerY = 0f; private var restartAt = 0L
+
+    /** самая быстрая скорость пальца за последние 350 мс (px/мс) */
+    private fun fling(ui: CursorService, now: Long, gain: Float) {
+        var bx = 0f; var by = 0f; var best = 0f
+        for (i in hist.indices) {
+            val a = hist[i]
+            val b = hist.firstOrNull { a[0] - it[0] in 40f..110f } ?: continue
+            val dt = a[0] - b[0]; val vx = (a[1] - b[1]) / dt; val vy = (a[2] - b[2]) / dt
+            val s = hypot(vx, vy); if (s > best) { best = s; bx = vx; by = vy }
+        }
+        ui.flingGain = gain
+        ui.flingVx = bx; ui.flingVy = by
+    }
     private var sfx = OneEuro(3f, 0.02f); private var sfy = OneEuro(3f, 0.02f)
     private var calAt = 0L; private var calI = 0
     private val rows = ArrayList<FloatArray>()
@@ -145,7 +160,8 @@ class Gestures {
                         holder = id; offAt = 0L
                         sfx = OneEuro(3f, 0.02f); sfy = OneEuro(3f, 0.02f)
                         sx0 = sfx.filter(headX * ui.width, now); sy0 = sfy.filter(headY * ui.height, now)
-                        ui.hold(PointF(ui.width / 2, ui.height / 2), 40)
+                        hist.clear(); fingerX = ui.width / 2; fingerY = ui.height / 2
+                        ui.hold(PointF(fingerX, fingerY), 40)
                     }
                     else run(ui, act)
                 }
@@ -153,6 +169,7 @@ class Gestures {
                 // отпускаем, только если жест пропал на 250 мс: значения мимики мигают
                 if (offAt == 0L) offAt = now
                 if (now - offAt < 250) continue
+                if (action(id) == 14) fling(ui, now, c.getInt("fling", 10) / 10f)
                 ui.release()
                 holder = ""; offAt = 0L; since.remove(id); fired.remove(id)
             } else { since.remove(id); fired.remove(id) }
@@ -165,12 +182,18 @@ class Gestures {
         val hy = (pitch - base[1]) * gainY * (if (c.getInt("invY", 0) == 1) -1 else 1)
         headX = 0.5f + hx; headY = 0.5f + hy
         Coach.tick(c, headX, headY, now, ui.fps, ui.holding)
+        // жест касания мог сорваться (приложение или система отменили его): сразу опускаем палец заново
+        if (holder != "" && action(holder) == 14 && !ui.holding && now - restartAt > 200) {
+            restartAt = now; hist.clear(); ui.hold(PointF(fingerX, fingerY), 40)
+        }
         if (holder != "" && action(holder) == 14 && ui.holding) {
             // палец = центр экрана + смещение головы от начала жеста, обновляется каждый кадр
             val g = c.getInt("swipeGain", 15) / 10f
             val X = (ui.width / 2 + (sfx.filter(headX * ui.width, now) - sx0) * g).coerceIn(1f, ui.width - 1)
             val Y = (ui.height / 2 + (sfy.filter(headY * ui.height, now) - sy0) * g).coerceIn(1f, ui.height - 1)
             ui.move(X, Y); ox = X; oy = Y; dwellAt = now; dwelt = true
+            fingerX = X; fingerY = Y
+            hist.add(floatArrayOf(now.toFloat(), X, Y)); while (hist.size > 14 || (hist.size > 1 && now - hist[0][0] > 350)) hist.removeAt(0)
             return
         }
         var x = headX; var y = headY

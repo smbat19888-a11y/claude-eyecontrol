@@ -193,6 +193,9 @@ class CursorService : AccessibilityService() {
     }
 
     /** палец опущен и едет за курсором, пока не вызван release() */
+    /** скорость пальца в момент отпускания, px/мс: если задана, палец «долетает» по инерции, как при броске */
+    @Volatile var flingVx = 0f; @Volatile var flingVy = 0f; @Volatile var flingGain = 1f
+
     fun hold(at: PointF? = null, seg: Long = 50) {
         if (holding) return
         val p = at ?: snap()
@@ -200,11 +203,20 @@ class CursorService : AccessibilityService() {
         holding = true
         var last = p
         fun next(prev: StrokeDescription) {
-            val to = PointF(px.coerceIn(1f, width - 1), py.coerceIn(1f, height - 1))
+            var to = PointF(px.coerceIn(1f, width - 1), py.coerceIn(1f, height - 1))
+            val more = holding
+            var dur = seg
+            val sp = hypot(flingVx, flingVy)
+            if (!more && flingGain > 0f && sp > 0.35f) {
+                // инерция: продолжаем движение в сторону броска, быстро, чтобы приложение увидело fling
+                val len = (sp * 260f * flingGain).coerceIn(minOf(width, height) * 0.25f, minOf(width, height) * 0.65f)
+                to = PointF((to.x + flingVx / sp * len).coerceIn(1f, width - 1), (to.y + flingVy / sp * len).coerceIn(1f, height - 1))
+                dur = 90
+            }
+            flingVx = 0f; flingVy = 0f
             val path = Path().apply { moveTo(last.x, last.y); lineTo(to.x, to.y) }
             last = to
-            val more = holding
-            val s = prev.continueStroke(path, 0, seg, more)
+            val s = prev.continueStroke(path, 0, dur, more)
             send(s, object : GestureResultCallback() {
                 override fun onCompleted(g: GestureDescription?) { if (more) next(s) }
                 override fun onCancelled(g: GestureDescription?) { holding = false }
