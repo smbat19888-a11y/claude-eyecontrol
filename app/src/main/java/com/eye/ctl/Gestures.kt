@@ -35,6 +35,12 @@ class Gestures {
             val dt = a[0] - b[0]; val vx = (a[1] - b[1]) / dt; val vy = (a[2] - b[2]) / dt
             val s = hypot(vx, vy); if (s > best) { best = s; bx = vx; by = vy }
         }
+        // медленное движение головы: всё равно доводим до броска по направлению смещения, иначе TikTok откатит назад
+        if (best < 0.6f) {
+            var mx = 0f; var my = 0f; var md = 0f
+            for (h in hist) { val d = hypot(h[1] - baseX, h[2] - baseY); if (d > md) { md = d; mx = h[1] - baseX; my = h[2] - baseY } }
+            if (md > 0.05f * minOf(ui.width, ui.height)) { bx = mx / md * 3f; by = my / md * 3f }
+        }
         ui.flingGain = gain
         ui.flingVx = bx; ui.flingVy = by
     }
