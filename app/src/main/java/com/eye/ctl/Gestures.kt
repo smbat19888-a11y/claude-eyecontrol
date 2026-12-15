@@ -24,7 +24,7 @@ class Gestures {
     private var sx0 = 0f; private var sy0 = 0f
     private val hist = ArrayList<FloatArray>() // t, x, y пальца за последние ~350 мс, для инерции
     private var fingerX = 0f; private var fingerY = 0f; private var restartAt = 0L
-    private var baseX = 0f; private var baseY = 0f
+    private var baseX = 0f; private var baseY = 0f; private var restarts = 0
 
     /** самая быстрая скорость пальца за последние 350 мс (px/мс) */
     private fun fling(ui: CursorService, now: Long, gain: Float) {
@@ -39,7 +39,7 @@ class Gestures {
         if (best < 0.6f) {
             var mx = 0f; var my = 0f; var md = 0f
             for (h in hist) { val d = hypot(h[1] - baseX, h[2] - baseY); if (d > md) { md = d; mx = h[1] - baseX; my = h[2] - baseY } }
-            if (md > 0.05f * minOf(ui.width, ui.height)) { bx = mx / md * 3f; by = my / md * 3f }
+            if (md > 0.12f * minOf(ui.width, ui.height)) { bx = mx / md * 3f; by = my / md * 3f }
         }
         ui.flingGain = gain
         ui.flingVx = bx; ui.flingVy = by
@@ -165,7 +165,8 @@ class Gestures {
                     else if (act == 14) {
                         // свайп в реальном времени: палец сразу «касается» центра и едет за головой
                         holder = id; offAt = 0L
-                        sfx = OneEuro(3f, 0.02f); sfy = OneEuro(3f, 0.02f)
+                        sfx = OneEuro(2f, 0.015f); sfy = OneEuro(2f, 0.015f)
+                        restarts = 0
                         sx0 = sfx.filter(headX * ui.width, now); sy0 = sfy.filter(headY * ui.height, now)
                         hist.clear()
                         // палец опускается там, где стоит курсор (или в центре, если так выбрано в настройках)
@@ -195,8 +196,8 @@ class Gestures {
         headX = 0.5f + hx; headY = 0.5f + hy
         Coach.tick(c, headX, headY, now, ui.fps, ui.holding)
         // жест касания мог сорваться (приложение или система отменили его): сразу опускаем палец заново
-        if (holder != "" && action(holder) == 14 && !ui.holding && now - restartAt > 200) {
-            restartAt = now; hist.clear(); ui.hold(PointF(fingerX, fingerY), 40)
+        if (holder != "" && action(holder) == 14 && !ui.holding && now - restartAt > 200 && restarts < 2) {
+            restartAt = now; restarts++; hist.clear(); ui.hold(PointF(fingerX, fingerY), 40)
         }
         if (holder != "" && action(holder) == 14 && ui.holding) {
             // палец = центр экрана + смещение головы от начала жеста, обновляется каждый кадр

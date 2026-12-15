@@ -202,10 +202,14 @@ class CursorService : AccessibilityService() {
         move(p.x, p.y)
         holding = true
         var last = p
+        var lastT = SystemClock.uptimeMillis(); var cyc = seg.toFloat()
         fun next(prev: StrokeDescription) {
+            // длина отрезка = реальное время цикла «отправить - выполнить - подтвердить», иначе палец едет рывками:
+            // быстро доезжает и стоит в ожидании следующего отрезка
+            val t = SystemClock.uptimeMillis(); cyc += ((t - lastT).toFloat() - cyc) * 0.4f; lastT = t
             var to = PointF(px.coerceIn(1f, width - 1), py.coerceIn(1f, height - 1))
             val more = holding
-            var dur = seg
+            var dur = cyc.toLong().coerceIn(seg, 110)
             val sp = hypot(flingVx, flingVy)
             if (!more && flingGain > 0f && sp > 0.35f) {
                 // инерция: продолжаем движение в сторону броска, быстро, чтобы приложение увидело fling
